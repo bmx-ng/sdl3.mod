@@ -1082,6 +1082,7 @@ typedef struct VulkanCommandBuffer
 
     bool swapchainRequested;
     bool isDefrag; // Whether this CB was created for defragging
+    void *diagnosticClock;
 } VulkanCommandBuffer;
 
 struct VulkanCommandPool
@@ -4945,10 +4946,13 @@ static Uint32 VULKAN_INTERNAL_CreateSwapchain(
 
 // Command Buffers
 
+#include "../../../../gpu_time_vk.inc"
+
 static bool VULKAN_INTERNAL_BeginCommandBuffer(
     VulkanRenderer *renderer,
     VulkanCommandBuffer *commandBuffer)
 {
+    commandBuffer->diagnosticClock = NULL;
     VkCommandBufferBeginInfo beginInfo;
     VkResult result;
 
@@ -4971,6 +4975,7 @@ static bool VULKAN_INTERNAL_EndCommandBuffer(
     VulkanRenderer *renderer,
     VulkanCommandBuffer *commandBuffer)
 {
+    if (commandBuffer->diagnosticClock) BMX_VulkanFinalStamp(commandBuffer);
     VkResult result = renderer->vkEndCommandBuffer(
         commandBuffer->commandBuffer);
 
@@ -13111,4 +13116,8 @@ SDL_GPUBootstrap VulkanDriver = {
     VULKAN_CreateDevice
 };
 
+#else
+void *bmx_vk_clock_begin(void *cmd, bool uploads) { return NULL; }
+void bmx_vk_clock_mark(void *clock, void *cmd, int index) {}
+bool bmx_vk_clock_end(void *clock, Sint64 *ns) { return false; }
 #endif // SDL_GPU_VULKAN

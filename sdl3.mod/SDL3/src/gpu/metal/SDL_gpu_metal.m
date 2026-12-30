@@ -612,7 +612,10 @@ typedef struct MetalCommandBuffer
     MetalTexture **usedTextures;
     Uint32 usedTextureCount;
     Uint32 usedTextureCapacity;
+    void *diagnosticClock;
 } MetalCommandBuffer;
+
+#include "../../../../gpu_time_metal.inc"
 
 typedef struct MetalSampler
 {
@@ -1793,7 +1796,9 @@ static void METAL_BeginCopyPass(
 {
     @autoreleasepool {
         MetalCommandBuffer *metalCommandBuffer = (MetalCommandBuffer *)commandBuffer;
-        metalCommandBuffer->blitEncoder = [metalCommandBuffer->handle blitCommandEncoder];
+        metalCommandBuffer->blitEncoder = metalCommandBuffer->diagnosticClock
+            ? BMX_MetalCopy(metalCommandBuffer->diagnosticClock, metalCommandBuffer->handle)
+            : [metalCommandBuffer->handle blitCommandEncoder];
     }
 }
 
@@ -2146,6 +2151,7 @@ static SDL_GPUCommandBuffer *METAL_AcquireCommandBuffer(
         SDL_LockMutex(renderer->acquireCommandBufferLock);
 
         commandBuffer = METAL_INTERNAL_GetInactiveCommandBufferFromPool(renderer);
+        commandBuffer->diagnosticClock = NULL;
         commandBuffer->handle = [renderer->queue commandBuffer];
 
         commandBuffer->graphics_pipeline = NULL;
@@ -2345,6 +2351,7 @@ static void METAL_BeginRenderPass(
             METAL_INTERNAL_TrackTexture(metalCommandBuffer, texture);
         }
 
+        if (metalCommandBuffer->diagnosticClock) BMX_MetalRender(metalCommandBuffer->diagnosticClock, passDescriptor);
         metalCommandBuffer->renderEncoder = [metalCommandBuffer->handle renderCommandEncoderWithDescriptor:passDescriptor];
 
         // The viewport cannot be larger than the smallest target.
